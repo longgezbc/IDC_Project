@@ -233,7 +233,9 @@ services:
       TZ: Asia/Shanghai
       # OnlyOffice 在线编辑（可选，未配置时默认关闭，不影响既有功能）
       ONLYOFFICE_ENABLED: "${ONLYOFFICE_ENABLED:-false}"
-      ONLYOFFICE_SERVER_URL: "${ONLYOFFICE_SERVER_URL:-}"
+      # 默认 /onlyoffice（同源反代路径）：注意 Spring 对“存在但为空”的环境变量不会取 yml 默认值，
+      # compose 默认值不能留空，否则 serverUrl 为空导致前端报“OnlyOffice 服务地址未配置”
+      ONLYOFFICE_SERVER_URL: "${ONLYOFFICE_SERVER_URL:-/onlyoffice}"
       ONLYOFFICE_JWT_SECRET: "${ONLYOFFICE_JWT_SECRET:-}"
       ONLYOFFICE_BACKEND_URL: "${ONLYOFFICE_BACKEND_URL:-http://backend:8080}"
       JAVA_OPTS: "-Xms96m -Xmx160m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:ThreadStackSize=512k -XX:+UseSerialGC -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump.hprof"

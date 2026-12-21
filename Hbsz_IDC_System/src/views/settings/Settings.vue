@@ -39,6 +39,10 @@
               <el-icon><Bell /></el-icon>
               <span>通知设置</span>
             </el-menu-item>
+            <el-menu-item index="appearance">
+              <el-icon><Moon /></el-icon>
+              <span>外观主题</span>
+            </el-menu-item>
             <el-menu-item
               v-if="canManageSystemConfig"
               index="system"
@@ -316,6 +320,69 @@
           </el-form>
         </div>
 
+        <!-- 外观主题 -->
+        <div
+          v-else-if="activeMenu === 'appearance'"
+          class="card-box"
+        >
+          <div class="card-header">
+            <div class="card-title">
+              <span class="title-chip title-chip--primary"><el-icon><Moon /></el-icon></span>
+              <span>外观主题</span>
+            </div>
+          </div>
+          <p class="theme-intro">
+            选择你偏好的界面主题，设置会即时生效并保存到本地，下次打开自动应用。
+          </p>
+          <div class="theme-options">
+            <div
+              class="theme-option"
+              :class="{ active: themeMode === 'light' }"
+              role="button"
+              tabindex="0"
+              :aria-selected="themeMode === 'light'"
+              @click="setThemeMode('light')"
+              @keyup.enter="setThemeMode('light')"
+            >
+              <div class="theme-preview theme-preview--light">
+                <el-icon class="theme-preview-icon"><Sunny /></el-icon>
+              </div>
+              <div class="theme-option-label">亮色</div>
+              <div class="theme-option-desc">经典浅色界面，适合日间使用</div>
+            </div>
+            <div
+              class="theme-option"
+              :class="{ active: themeMode === 'dark' }"
+              role="button"
+              tabindex="0"
+              :aria-selected="themeMode === 'dark'"
+              @click="setThemeMode('dark')"
+              @keyup.enter="setThemeMode('dark')"
+            >
+              <div class="theme-preview theme-preview--dark">
+                <el-icon class="theme-preview-icon"><Moon /></el-icon>
+              </div>
+              <div class="theme-option-label">暗色</div>
+              <div class="theme-option-desc">深色护眼界面，适合夜间使用</div>
+            </div>
+            <div
+              class="theme-option"
+              :class="{ active: themeMode === 'auto' }"
+              role="button"
+              tabindex="0"
+              :aria-selected="themeMode === 'auto'"
+              @click="setThemeMode('auto')"
+              @keyup.enter="setThemeMode('auto')"
+            >
+              <div class="theme-preview theme-preview--auto">
+                <el-icon class="theme-preview-icon"><Odometer /></el-icon>
+              </div>
+              <div class="theme-option-label">跟随系统</div>
+              <div class="theme-option-desc">根据系统主题自动切换</div>
+            </div>
+          </div>
+        </div>
+
         <!-- 系统配置 -->
         <div
           v-else-if="activeMenu === 'system'"
@@ -554,11 +621,14 @@ import { useUserStore } from '@/stores/user'
 import { useSystemConfigStore } from '@/stores/systemConfig'
 import { userApi } from '@/api/user'
 import { hasPermission } from '@/utils/permission'
+import { useTheme } from '@/composables/useTheme'
 // 关于页 Logo 图片
 import logoImg from '@/static/logo/8da4edb7bc99f55c525d4722e1db8644.jpg'
 
 const userStore = useUserStore()
 const systemConfigStore = useSystemConfigStore()
+// 主题切换：light/dark/auto，设置即时生效并持久化
+const { themeMode, setThemeMode } = useTheme()
 const activeMenu = ref('profile')       // 当前激活的左侧菜单项
 const showPasswordDialog = ref(false)   // 修改密码对话框显隐
 const passwordFormRef = ref()           // 修改密码表单实例引用（用于校验/重置）
@@ -1046,5 +1116,99 @@ onMounted(() => {
   font-size: 11px;
   color: #909399;
   margin-top: 4px;
+}
+
+/* ===== 外观主题选择 ===== */
+.theme-intro {
+  font-size: 13px;
+  color: var(--text-secondary, #595f6b);
+  margin-bottom: 20px;
+  line-height: 1.6;
+}
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  max-width: 640px;
+}
+.theme-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 16px;
+  border: 2px solid var(--border-color, #e5e7eb);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--bg-card, #fff);
+  cursor: pointer;
+  transition: transform var(--dur-base, 260ms) var(--ease-out-quart, cubic-bezier(0.25,1,0.5,1)),
+              border-color var(--dur-base, 260ms),
+              box-shadow var(--dur-base, 260ms),
+              background var(--dur-base, 260ms);
+  text-align: center;
+}
+.theme-option:hover {
+  border-color: var(--primary-color, #1890ff);
+  transform: translateY(-2px);
+  box-shadow: var(--glow-primary, 0 6px 22px -4px rgba(24,144,255,0.38));
+}
+.theme-option.active {
+  border-color: var(--primary-color, #1890ff);
+  background: rgba(24, 144, 255, 0.04);
+}
+.theme-option:focus-visible {
+  outline: 2px solid var(--primary-color, #1890ff);
+  outline-offset: 2px;
+}
+.theme-preview {
+  width: 100%;
+  height: 72px;
+  border-radius: var(--radius-md, 8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
+  position: relative;
+  overflow: hidden;
+}
+.theme-preview-icon {
+  font-size: 28px;
+}
+.theme-preview--light {
+  background: linear-gradient(135deg, #ffffff, #e6f7ff);
+  color: #1890ff;
+  border: 1px solid #e5e7eb;
+}
+.theme-preview--dark {
+  background: linear-gradient(135deg, #161b22, #0d1117);
+  color: #58a6ff;
+  border: 1px solid #30363d;
+}
+.theme-preview--auto {
+  background: linear-gradient(135deg, #ffffff 0%, #ffffff 50%, #161b22 50%, #161b22 100%);
+  color: #8b949e;
+  border: 1px solid #e5e7eb;
+}
+.theme-preview--auto .theme-preview-icon {
+  /* 半亮半暗预览，图标用中性色 */
+  filter: drop-shadow(0 0 1px rgba(255,255,255,0.8));
+}
+.theme-option-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary, #1f2937);
+  margin-bottom: 4px;
+}
+.theme-option-desc {
+  font-size: 12px;
+  color: var(--text-secondary, #595f6b);
+  line-height: 1.5;
+}
+.theme-option.active .theme-option-label {
+  color: var(--primary-color, #1890ff);
+}
+@media screen and (max-width: 768px) {
+  .theme-options {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

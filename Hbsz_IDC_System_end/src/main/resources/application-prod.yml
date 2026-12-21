@@ -141,9 +141,13 @@ hbsz:
   # OnlyOffice 在线编辑（可选启用，需单独部署 docker-compose.onlyoffice.yml）
   onlyoffice:
     enabled: ${ONLYOFFICE_ENABLED:false}
-    # 前端浏览器访问 OnlyOffice DS 的地址（通过 Nginx 反代或直连）
-    server-url: ${ONLYOFFICE_SERVER_URL:http://localhost:8082}
+    # 前端浏览器访问 OnlyOffice DS 的地址。
+    # 推荐用同源反代路径 /onlyoffice（nginx.conf 已配置 location ^~ /onlyoffice/ 反代 DS），
+    # 这样 DS 的 api.js/iframe/WebSocket 全部同源，避免 CSP 拦截与 https 混合内容问题。
+    # 仅开发环境或无 nginx 时才用 http://localhost:8082 直连。
+    server-url: ${ONLYOFFICE_SERVER_URL:/onlyoffice}
     # JWT 签名密钥，须与 OnlyOffice DS 的 JWT_SECRET 一致（openssl rand -base64 32）
+    # 注意：HS256 要求密钥 ≥ 32 字节，过短会抛 WeakKeyException 导致编辑配置生成失败
     jwt-secret: ${ONLYOFFICE_JWT_SECRET:}
     # OnlyOffice DS 容器访问后端 API 的内部地址（docker 网络内）
     backend-url: ${ONLYOFFICE_BACKEND_URL:http://backend:8080}

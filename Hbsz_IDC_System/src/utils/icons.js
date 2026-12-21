@@ -35,6 +35,8 @@ import {
   Fold,
   Expand,
   FullScreen,
+  Moon,
+  Sunny,
   // 业务对象
   Folder,
   FolderOpened,
@@ -88,7 +90,7 @@ import FingerprintIcon from '@/components/FingerprintIcon.vue'
 const icons = [
   Search, Refresh, RefreshLeft, Plus, Edit, EditPen, Delete, View, Download, Upload, UploadFilled,
   Back, ArrowLeft, ArrowRight, ArrowDown, ArrowUp, HomeFilled, Grid, Menu, Setting, SwitchButton, Odometer,
-  Fold, Expand, FullScreen,
+  Fold, Expand, FullScreen, Moon, Sunny,
   Folder, FolderOpened, Files, Document, Box, Flag, Connection, Postcard,
   Finished, Loading, TrendCharts, DataAnalysis, DataLine, Top, Warning, PieChart, Clock, Timer, Histogram, CircleCheck, CircleClose,
   User, UserFilled, Key, Lock, Unlock,

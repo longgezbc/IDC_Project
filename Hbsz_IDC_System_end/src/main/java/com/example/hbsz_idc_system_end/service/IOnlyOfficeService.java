@@ -37,4 +37,16 @@ public interface IOnlyOfficeService {
      * @param response HTTP 响应
      */
     void downloadFile(Long docId, HttpServletResponse response);
+
+    /**
+     * 校验 OnlyOffice DS 回调请求携带的 JWT。
+     * <p>
+     * DS 启用 JWT 后，回调与拉取文件请求均会在 Authorization 头携带用同一
+     * JWT_SECRET 签名的 Bearer token。后端校验通过才可信任请求来源，
+     * 防止外部伪造回调触发 SSRF 或文档篡改。
+     *
+     * @param authHeader Authorization 头值（形如 "Bearer xxx"），可为 null
+     * @return true 校验通过；false 校验失败、token 缺失或未配置 JWT 密钥
+     */
+    boolean validateCallbackToken(String authHeader);
 }

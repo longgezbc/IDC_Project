@@ -360,7 +360,13 @@ public class DocumentController {
      */
     @Operation(summary = "OnlyOffice保存回调", description = "接收 OnlyOffice DS 的文档保存回调")
     @PostMapping("/onlyoffice/callback")
-    public Map<String, Object> onlyofficeCallback(@RequestBody Map<String, Object> body) {
+    public Map<String, Object> onlyofficeCallback(@RequestBody Map<String, Object> body,
+                                                   @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        // 修复 P1：校验 DS 回调 JWT，防止外部伪造回调触发 SSRF 或篡改文档
+        // DS 启用 JWT 后回调会带 Authorization: Bearer <jwt>，用同一 JWT_SECRET 校验
+        if (!onlyOfficeService.validateCallbackToken(authHeader)) {
+            return Collections.singletonMap("error", 1);
+        }
         return onlyOfficeService.handleCallback(body);
     }
 

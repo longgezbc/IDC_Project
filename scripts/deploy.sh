@@ -57,8 +57,18 @@ error()   { log "ERROR"   "${C_RED}$*${C_RESET}"; }
 fatal()   { error "$*"; exit 1; }
 
 # ======================== 错误陷阱（失败自动回滚 + 中断）========================
+# 重要：命令替换 $(...) 内的命令失败时，ERR trap 会在【子 shell】内触发，
+#       此时 on_error 的 exit 1 只退出子 shell、不影响主脚本，
+#       会造成「打印部署失败但主流程继续执行」的矛盾日志。
+#       因此：① 子 shell 内的失败只记录不中断；② 调用方必须用 || true 兜底命令替换。
 on_error() {
   local lineno="$1"
+  # BASH_SUBSHELL > 0 表示当前处于命令替换/子 shell 中：
+  # 此处的失败不应判定为「部署失败」，交由调用方兜底；主流程的真正失败由主 shell trap 处理。
+  if [[ "${BASH_SUBSHELL:-0}" -gt 0 ]]; then
+    error "[子shell] 第 ${lineno} 行命令失败（阶段: ${STAGE}），已由调用方兜底，不中断主流程"
+    return 1
+  fi
   error "命令在第 ${lineno} 行失败（当前阶段: ${STAGE}）"
   # 仅在服务已启动后的阶段（start/health）才自动回滚，避免误回滚
   if { [[ "$STAGE" == "start" ]] || [[ "$STAGE" == "health" ]]; } && [[ "$ROLLBACK_DONE" == false ]]; then
@@ -200,16 +210,26 @@ check_env() {
 git_pull() {
   STAGE="git"
   cd "$PROJECT_DIR"
-  # 记录部署前的 commit（用于代码级回滚）
+  # 记录部署前的 commit（用于代码级回滚）；非 git 仓库时静默跳过
   git rev-parse HEAD > "$BACKUP_DIR/commit-before-deploy" 2>/dev/null || true
+
+  # 提前用变量捕获分支名与短 hash，命令替换失败时兜底为 unknown。
+  # 注意：切勿在 warn/success 的字符串里直接写 $(git rev-parse ...)——
+  #       在 set -e + trap ERR 下，命令替换内的 git 失败会在【子 shell】触发 trap，
+  #       on_error 的 exit 1 只退出子 shell、主流程继续，造成「报失败却继续部署」的矛盾日志。
+  local cur_branch cur_hash
+  cur_branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
+  cur_hash=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
+
   if [[ -n "$BRANCH" ]]; then
     info "拉取分支: $BRANCH"
     run git fetch origin "$BRANCH"
     run git checkout "$BRANCH"
     run git pull origin "$BRANCH"
-    success "代码已更新: $BRANCH @ $(git rev-parse --short HEAD)"
+    cur_hash=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
+    success "代码已更新: $BRANCH @ ${cur_hash}"
   else
-    warn "未指定 --branch，使用当前分支 $(git rev-parse --abbrev-ref HEAD) @ $(git rev-parse --short HEAD)"
+    warn "未指定 --branch，使用当前分支 ${cur_branch} @ ${cur_hash}"
   fi
 }
 
@@ -231,8 +251,8 @@ backup() {
     fi
   done
   [[ $backed -eq 0 ]] && info "无既有镜像（首次部署），跳过镜像备份"
-  # 清理超过 10 个的旧 env 备份
-  ls -t "$BACKUP_DIR"/env.backup-* 2>/dev/null | tail -n +11 | xargs -r rm -f
+  # 清理超过 10 个的旧 env 备份（无匹配时 ls 返回非零，pipefail 下会误触发 trap，故加 || true）
+  ls -t "$BACKUP_DIR"/env.backup-* 2>/dev/null | tail -n +11 | xargs -r rm -f || true
   success "备份完成"
 }
 
@@ -266,7 +286,8 @@ start_services() {
 # ======================== 健康检查 ========================
 get_backend_port() {
   if [[ -n "$BACKEND_PORT" ]]; then echo "$BACKEND_PORT"; return; fi
-  local p; p=$(grep -E '^[[:space:]]*BACKEND_PORT=' "$ENV_FILE" 2>/dev/null | head -1 | cut -d= -f2 | tr -d '[:space:]')
+  # grep 无匹配时返回非零，pipefail 下命令替换赋值会误触发 trap，加 || true 兜底
+  local p; p=$(grep -E '^[[:space:]]*BACKEND_PORT=' "$ENV_FILE" 2>/dev/null | head -1 | cut -d= -f2 | tr -d '[:space:]' || true)
   [[ -n "$p" ]] && echo "$p" || echo "8080"
 }
 
@@ -318,7 +339,8 @@ do_rollback() {
 
   if $rolled; then
     # 恢复最近的 env 备份
-    local latest_env; latest_env=$(ls -t "$BACKUP_DIR"/env.backup-* 2>/dev/null | head -1)
+    # 恢复最近的 env 备份（无匹配时 ls 返回非零，加 || true 兜底）
+    local latest_env; latest_env=$(ls -t "$BACKUP_DIR"/env.backup-* 2>/dev/null | head -1 || true)
     if [[ -n "$latest_env" ]]; then
       cp -f "$latest_env" "$ENV_FILE"
       success "env 文件已恢复: $latest_env"

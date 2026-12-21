@@ -21,6 +21,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -119,9 +120,14 @@ public class OnlyOfficeServiceImpl implements IOnlyOfficeService {
 
         // JWT 签名（OnlyOffice DS 校验配置完整性，防篡改）
         if (StringUtils.hasText(config.getJwtSecret())) {
+            // 修复 P0：签名前移除 token 字段，避免把空 token 纳入 JWT payload。
+            // 否则 DS 解出的 payload 含 token:""，与收到的 config.token（实际JWT）不一致，
+            // 严格校验版本的 DS 会判定配置被篡改而拒绝加载文档。
+            Map<String, Object> claims = new HashMap<>(result);
+            claims.remove("token");
             SecretKey key = Keys.hmacShaKeyFor(config.getJwtSecret().getBytes(StandardCharsets.UTF_8));
             String token = Jwts.builder()
-                    .setClaims(result)
+                    .setClaims(claims)
                     .signWith(key, SignatureAlgorithm.HS256)
                     .compact();
             result.put("token", token);
@@ -145,7 +151,9 @@ public class OnlyOfficeServiceImpl implements IOnlyOfficeService {
             return Collections.singletonMap("error", 1);
         }
         Object statusObj = body.get("status");
-        int status = statusObj instanceof Integer ? (Integer) statusObj : 0;
+        // 修复 P1：用 Number.intValue() 兼容 Integer/Long，避免 Jackson 在不同配置下
+        // 将 status 反序列化为 Long 时 instanceof Integer 失败 → status=0 → 永不触发保存
+        int status = statusObj instanceof Number ? ((Number) statusObj).intValue() : 0;
         log.info("[OnlyOffice] 回调: status={}, key={}, url={}", status, body.get("key"), body.get("url"));
 
         // status=2（保存）或 4/6（强制保存）时下载新版本
@@ -176,6 +184,36 @@ public class OnlyOfficeServiceImpl implements IOnlyOfficeService {
     }
 
     /**
+     * 校验 OnlyOffice DS 回调请求携带的 JWT。
+     * <p>
+     * DS 启用 JWT 后，回调请求在 Authorization 头携带用同一 JWT_SECRET 签名的 Bearer token。
+     * 校验失败一律拒绝，防止外部伪造回调触发 SSRF 或篡改文档。
+     *
+     * @param authHeader Authorization 头值
+     * @return true 校验通过
+     */
+    @Override
+    public boolean validateCallbackToken(String authHeader) {
+        if (!StringUtils.hasText(config.getJwtSecret())) {
+            log.warn("[OnlyOffice] 回调 JWT 校验失败：后端未配置 jwt-secret，无法校验 DS 回调来源");
+            return false;
+        }
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            log.warn("[OnlyOffice] 回调 JWT 校验失败：缺少 Authorization Bearer 头");
+            return false;
+        }
+        String token = authHeader.substring(7).trim();
+        try {
+            SecretKey key = Keys.hmacShaKeyFor(config.getJwtSecret().getBytes(StandardCharsets.UTF_8));
+            Jwts.parserBuilder().setSigningKey(key).build().parseClaimsJws(token);
+            return true;
+        } catch (Exception e) {
+            log.warn("[OnlyOffice] 回调 JWT 校验失败: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    /**
      * 供 OnlyOffice DS 拉取文档原文件（免用户认证，走 JWT 白名单）。
      *
      * @param docId   文档ID
@@ -191,8 +229,12 @@ public class OnlyOfficeServiceImpl implements IOnlyOfficeService {
         File file = fileStorageService.loadFile(doc.getFileUrl());
         String ext = extractExt(doc.getFileFormat());
         response.setContentType(getContentType(ext));
-        response.setHeader("Content-Disposition", "attachment; filename=\""
-                + doc.getName() + "." + ext + "\"");
+        // 修复 P1：文件名 UTF-8 编码 + RFC 5987 filename*，避免中文文档名在 DS 拉取时乱码
+        // （对比 DocumentController.download 已用 URLEncoder，此处此前遗漏）
+        String filename = doc.getName() + "." + ext;
+        String encoded = URLEncoder.encode(filename, StandardCharsets.UTF_8).replace("+", "%20");
+        response.setHeader("Content-Disposition",
+                "attachment; filename=\"" + encoded + "\"; filename*=UTF-8''" + encoded);
         response.setContentLengthLong(file.length());
         try (InputStream in = Files.newInputStream(file.toPath());
              var out = response.getOutputStream()) {
@@ -205,13 +247,25 @@ public class OnlyOfficeServiceImpl implements IOnlyOfficeService {
 
     /** 从 OnlyOffice 回调的 url 下载文件并保存到磁盘，返回相对路径 */
     private String saveCallbackFile(String downloadUrl, String ext) throws IOException {
+        // 修复 P1 SSRF：仅允许 http/https 协议，禁止 file:///、ftp:// 等读取本地/内网敏感文件
+        URL url = new URL(downloadUrl);
+        String proto = url.getProtocol().toLowerCase();
+        if (!"http".equals(proto) && !"https".equals(proto)) {
+            throw new IOException("不允许的下载协议: " + proto + "（仅支持 http/https）");
+        }
         String datePath = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy/MM/dd"));
         String storedFilename = UUID.randomUUID().toString().replace("-", "") + "." + ext.toLowerCase();
         Path targetDir = Paths.get(fileStorageService.getUploadDir(), datePath).toAbsolutePath().normalize();
         Files.createDirectories(targetDir);
         Path targetPath = targetDir.resolve(storedFilename);
-        try (InputStream in = new URL(downloadUrl).openStream()) {
+        // 设置连接/读取超时，避免 DS 回调 url 不可达时 Tomcat 线程长时间挂起（2G 服务器线程有限）
+        java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+        conn.setConnectTimeout(10_000);
+        conn.setReadTimeout(30_000);
+        try (InputStream in = conn.getInputStream()) {
             Files.copy(in, targetPath, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            conn.disconnect();
         }
         return datePath + "/" + storedFilename;
     }

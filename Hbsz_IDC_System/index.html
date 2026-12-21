@@ -5,6 +5,21 @@
     <link rel="icon" type="image/jpeg" href="/src/static/logo/8da4edb7bc99f55c525d4722e1db8644.jpg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>数据中心综合布线项目管理系统</title>
+    <script>
+      // 主题防闪烁：在 CSS 加载前同步读取本地偏好并设置 <html data-theme>，
+      // auto 模式跟随系统 prefers-color-scheme，避免 Vue 挂载前的亮暗闪烁
+      (function () {
+        try {
+          var t = localStorage.getItem('hbsz:theme') || 'light';
+          if (t === 'auto') {
+            t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          }
+          document.documentElement.dataset.theme = t;
+        } catch (e) {
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>

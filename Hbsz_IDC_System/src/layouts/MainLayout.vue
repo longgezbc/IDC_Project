@@ -63,6 +63,16 @@
               </div>
             </template>
           </el-autocomplete>
+          <button
+            class="cmd-trigger"
+            type="button"
+            role="button"
+            aria-label="打开命令面板 (Ctrl+K)"
+            title="命令面板 (Ctrl+K)"
+            @click="showCommandPalette = true"
+          >
+            <span class="cmd-trigger-text">⌘K</span>
+          </button>
         </div>
         <div class="header-right">
           <el-tooltip
@@ -202,6 +212,12 @@
       @navigate="handleRemindNavigate"
     />
 
+    <!-- 命令面板：Ctrl/Cmd+K 全局唤起，聚合路由导航 + 快捷操作 + 业务搜索 -->
+    <CommandPalette
+      v-model:visible="showCommandPalette"
+      :actions="commandActions"
+    />
+
     <!-- 回顶部按钮：主内容区滚动超过 300px 时显示 -->
     <div
       class="scroll-top-btn"
@@ -237,6 +253,8 @@ import { useDocumentStore } from '@/stores/document'
 import { useStatisticsStore } from '@/stores/statistics'
 import { useSystemStore } from '@/stores/system'
 import { feedback } from '@/utils/feedback'
+import { hasPermission } from '@/utils/permission'
+import { useTheme } from '@/composables/useTheme'
 import { searchApi } from '@/api/search'
 import { startSessionMonitor, stopSessionMonitor } from '@/utils/sessionMonitor'
 // 销毁性能监控（释放 PerformanceObserver 等资源，避免内存泄漏）
@@ -247,6 +265,8 @@ import { isCancelError } from '@/utils/cancelToken'
 import SidebarMenu from './components/SidebarMenu.vue'
 import NotificationDrawer from './components/NotificationDrawer.vue'
 import RemindDrawer from './components/RemindDrawer.vue'
+// 命令面板：Ctrl/Cmd+K 唤起的全局导航与操作中枢
+import CommandPalette from '@/components/CommandPalette.vue'
 import {
   Fold, Expand, HomeFilled, FullScreen, ChatDotRound, Bell,
   ArrowDown, User, Setting, SwitchButton, ArrowUp, Search
@@ -258,6 +278,8 @@ const router = useRouter()
 const isCollapse = ref(localStorage.getItem('hbsz:sidebar-collapsed') === 'true')
 const showRemind = ref(false)
 const showNotifications = ref(false)
+// 命令面板显隐（Ctrl/Cmd+K 唤起，亦可通过搜索框旁的 ⌘K 按钮触发）
+const showCommandPalette = ref(false)
 // 回顶部按钮可见性（主内容区滚动超过 300px 时显示）
 const scrollTopVisible = ref(false)
 // 主内容区滚动容器 DOM 引用（用于平滑滚动到顶部）
@@ -327,6 +349,42 @@ const currentTitle = computed(() => route.meta.title || '')
 
 const remindList = computed(() => progressStore.getAllUpcomingKeyTasks())
 const remindCount = computed(() => remindList.value.length)
+
+// 主题快速切换（供命令面板调用）
+const { toggleTheme } = useTheme()
+
+// 命令面板业务操作：按权限注入「新建项目」，并固定注入「切换主题」「退出登录」。
+// 路由导航与刷新/全屏等通用命令由 CommandPalette 内部自动构建，无需在此重复。
+const commandActions = computed(() => {
+  const actions = []
+  if (hasPermission('project:add')) {
+    actions.push({
+      id: 'act:new-project',
+      label: '新建项目',
+      icon: 'Plus',
+      keywords: '新建 项目 创建 new project',
+      hint: '创建',
+      handler: () => router.push('/projects/create')
+    })
+  }
+  actions.push({
+    id: 'act:toggle-theme',
+    label: '切换主题（亮/暗）',
+    icon: 'Moon',
+    keywords: '主题 暗色 深色 切换 外观 theme dark light',
+    hint: '外观',
+    handler: () => toggleTheme()
+  })
+  actions.push({
+    id: 'act:logout',
+    label: '退出登录',
+    icon: 'SwitchButton',
+    keywords: '退出 登出 logout signout',
+    hint: '登出',
+    handler: handleLogout
+  })
+  return actions
+})
 
 // ===== 全局搜索 =====
 const searchKeyword = ref('')
@@ -608,14 +666,51 @@ onBeforeUnmount(() => {
 
 .header-search {
   flex: 1;
-  max-width: 360px;
+  max-width: 400px;
   display: flex;
   align-items: center;
   margin: 0 24px;
+  gap: 8px;
 }
 
 .search-input {
-  width: 100%;
+  flex: 1;
+  width: auto;
+}
+
+/* ⌘K 命令面板触发按钮：紧贴搜索框右侧，毛玻璃质感与快捷键提示 */
+.cmd-trigger {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: var(--radius-base, 6px);
+  background: var(--bg-card, #fff);
+  color: var(--text-secondary, #595f6b);
+  cursor: pointer;
+  font-family: var(--font-numeric, monospace);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  transition: all var(--dur-fast, 160ms) var(--ease-out-quart, cubic-bezier(0.25,1,0.5,1));
+}
+.cmd-trigger:hover {
+  border-color: var(--primary-color, #1890ff);
+  color: var(--primary-color, #1890ff);
+  background: rgba(24, 144, 255, 0.06);
+  box-shadow: var(--glow-primary, 0 6px 22px -4px rgba(24,144,255,0.38));
+}
+.cmd-trigger:focus-visible {
+  outline: 2px solid var(--primary-color, #1890ff);
+  outline-offset: 2px;
+}
+.cmd-trigger-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .search-item {

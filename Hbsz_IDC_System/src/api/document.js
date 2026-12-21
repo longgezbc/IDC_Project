@@ -137,7 +137,11 @@ export const documentApi = {
     return request({
       url: `/documents/${id}/edit-config`,
       method: 'get',
-      params: { mode }
+      params: { mode },
+      // 在线编辑场景：token 过期时静默刷新，不直接跳转登录页。
+      // 刷新成功则自动重发（用户无感）；刷新失败则 reject，由 OnlyOfficeEditor
+      // 在编辑器内提示"登录已过期"，避免用户在全屏编辑器中突兀地被跳转到登录页。
+      skipAuthRedirect: true
     })
   },
 

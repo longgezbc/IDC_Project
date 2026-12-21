@@ -138,6 +138,38 @@
             </div>
           </div>
 
+          <!-- 任务依赖连线（finish-to-start，SVG 贝塞尔曲线 + 箭头） -->
+          <svg
+            v-if="dependencyPaths.length"
+            class="gantt-deps"
+            :width="contentWidth"
+            :height="contentHeight"
+            aria-hidden="true"
+          >
+            <defs>
+              <marker
+                id="gantt-dep-arrow"
+                markerWidth="8"
+                markerHeight="8"
+                refX="6"
+                refY="4"
+                orient="auto"
+              >
+                <path
+                  d="M0,0 L6,4 L0,8 Z"
+                  fill="#909399"
+                />
+              </marker>
+            </defs>
+            <path
+              v-for="dep in dependencyPaths"
+              :key="dep.id"
+              :d="dep.path"
+              class="gantt-dep-line"
+              marker-end="url(#gantt-dep-arrow)"
+            />
+          </svg>
+
           <!-- 任务条 -->
           <div
             v-for="(task, i) in tasks"
@@ -148,9 +180,14 @@
             <template v-if="!task.isMilestone">
               <div
                 class="task-bar"
-                :class="getBarClass(task)"
+                :class="[getBarClass(task), {
+                  'bar-pulse': task.progress > 0 && task.progress < 100,
+                  'bar-key-ring': task.isKey && task.progress < 100
+                }]"
                 :style="getBarStyle(task)"
                 @click="$emit('task-click', task)"
+                @mouseenter="onMouseEnter($event, task)"
+                @mouseleave="onMouseLeave"
               >
                 <div
                   class="task-bar-progress"
@@ -164,6 +201,8 @@
                 class="milestone-marker"
                 :style="getMilestoneStyle(task)"
                 @click="$emit('task-click', task)"
+                @mouseenter="onMouseEnter($event, task)"
+                @mouseleave="onMouseLeave"
               >
                 <el-icon><Flag /></el-icon>
                 <span class="milestone-label">{{ task.name }}</span>
@@ -173,6 +212,46 @@
         </div>
       </div>
     </div>
+
+    <!-- 任务详情卡片浮层：fixed 定位，Teleport 到 body 避免被 overflow 裁剪 -->
+    <Teleport to="body">
+      <Transition name="gantt-tip">
+        <div
+          v-if="hoverTask"
+          class="gantt-tooltip"
+          :style="tooltipStyle"
+          role="tooltip"
+        >
+          <div class="gt-head">
+            <span class="gt-title">{{ hoverTask.name }}</span>
+            <span
+              class="gt-status"
+              :class="'gt-status--' + (hoverTask.isMilestone ? 'milestone' : hoverTask.progress === 100 ? 'done' : hoverTask.progress > 0 ? 'doing' : 'pending')"
+            >{{ statusText(hoverTask) }}</span>
+          </div>
+          <div class="gt-row">
+            <span class="gt-label">负责人</span>
+            <span class="gt-value">{{ hoverTask.assignee || '—' }}</span>
+          </div>
+          <div class="gt-row">
+            <span class="gt-label">起止</span>
+            <span class="gt-value num">{{ hoverTask.startDate }} → {{ hoverTask.endDate }}</span>
+          </div>
+          <div
+            v-if="!hoverTask.isMilestone"
+            class="gt-progress"
+          >
+            <div class="gt-progress-bar">
+              <div
+                class="gt-progress-fill"
+                :style="{ width: hoverTask.progress + '%' }"
+              />
+            </div>
+            <span class="gt-progress-text num">{{ hoverTask.progress }}%</span>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
@@ -195,7 +274,13 @@ import dayjs from 'dayjs'
 const props = defineProps({
   tasks: { type: Array, default: () => [] },
   startDate: { type: String, default: '' },
-  endDate: { type: String, default: '' }
+  endDate: { type: String, default: '' },
+  /**
+   * 任务依赖关系列表（finish-to-start：from 完成后 to 才开始）
+   * @type {Array<{from: string|number, to: string|number}>}
+   * from/to 为任务 id（与 tasks[].id 对应）
+   */
+  dependencies: { type: Array, default: () => [] }
 })
 
 defineEmits(['task-click'])
@@ -211,6 +296,11 @@ const colWidth = computed(() => {
 const rowHeight = ref(40)
 const wrapperRef = ref(null)
 const chartAreaRef = ref(null)
+
+// 悬停的任务对象（用于详情卡片浮层）；null 时不显示
+const hoverTask = ref(null)
+// tooltip 浮层定位（fixed，基于任务条 getBoundingClientRect，避免被 overflow 裁剪）
+const tooltipRect = ref({ left: 0, top: 0, place: 'bottom' })
 
 // today 改为 computed：组件长时间挂载（如不刷新页面跨天）后"今日"竖线位置会自动更新
 const today = computed(() => dayjs())
@@ -359,6 +449,106 @@ function getMilestoneStyle(task) {
   return {
     left: (offsetDays * colWidth.value + colWidth.value / 2 - 10) + 'px'
   }
+}
+
+/**
+ * 计算任务条的像素几何（数值，供依赖连线与 tooltip 定位使用）
+ *
+ * 与 getBarStyle 同算法，但返回数值而非带单位的字符串，便于 SVG 路径计算。
+ * @param {Object} task 任务对象
+ * @returns {{left:number,width:number,top:number,height:number,taskIndex:number}}
+ */
+function getBarGeometry(task) {
+  const start = dayjs(task.startDate)
+  const end = dayjs(task.endDate)
+  const rangeStart = timeRange.value.start
+  let offsetDays, durationDays
+  if (viewMode.value === 'day') {
+    offsetDays = start.diff(rangeStart, 'day')
+    durationDays = end.diff(start, 'day') + 1
+  } else if (viewMode.value === 'week') {
+    offsetDays = Math.floor(start.diff(rangeStart, 'day') / 7)
+    durationDays = Math.ceil((end.diff(start, 'day') + 1) / 7)
+  } else {
+    offsetDays = (start.year() - rangeStart.year()) * 12 + (start.month() - rangeStart.month())
+    durationDays = Math.max(1, (end.year() - start.year()) * 12 + (end.month() - start.month()) + 1)
+  }
+  const left = offsetDays * colWidth.value
+  const width = Math.max(durationDays * colWidth.value, colWidth.value)
+  const taskIndex = props.tasks.findIndex(t => t.id === task.id)
+  const top = (taskIndex + 1) * rowHeight.value + 6
+  return { left, width, top, height: rowHeight.value - 12, taskIndex }
+}
+
+/**
+ * 依赖连线 SVG 路径（finish-to-start：from 任务右端 → to 任务左端，贝塞尔曲线 + 箭头）
+ * @returns {Array<{id:string,path:string,arrow:string}>}
+ */
+const dependencyPaths = computed(() => {
+  if (!props.dependencies || !props.dependencies.length) return []
+  return props.dependencies.map(({ from, to }) => {
+    const fromTask = props.tasks.find(t => t.id === from)
+    const toTask = props.tasks.find(t => t.id === to)
+    if (!fromTask || !toTask) return null
+    const fg = getBarGeometry(fromTask)
+    const tg = getBarGeometry(toTask)
+    const x1 = fg.left + fg.width
+    const y1 = fg.top + fg.height / 2
+    const x2 = tg.left
+    const y2 = tg.top + tg.height / 2
+    // 贝塞尔控制点水平偏移：保证曲线平滑且不过陡
+    const dx = Math.max(20, Math.abs(x2 - x1) * 0.4)
+    const path = `M ${x1},${y1} C ${x1 + dx},${y1} ${Math.max(x2 - dx, x1 + 8)},${y2} ${x2},${y2}`
+    // 箭头三角形（指向 to 任务左端）
+    const arrow = `${x2},${y2} ${x2 - 7},${y2 - 4} ${x2 - 7},${y2 + 4}`
+    return { id: `${from}-${to}`, path, arrow }
+  }).filter(Boolean)
+})
+
+/**
+ * 任务状态中文文本（tooltip 与状态徽章用）
+ * @param {Object} task
+ * @returns {string}
+ */
+function statusText(task) {
+  if (task.isMilestone) return '里程碑'
+  if (task.isKey) return task.progress === 100 ? '关键节点·已完成' : '关键节点'
+  if (task.progress === 100) return '已完成'
+  if (task.progress > 0) return '进行中'
+  return '未开始'
+}
+
+/** tooltip 浮层 fixed 定位样式（基于任务条 rect，上方空间不足时翻到下方） */
+const tooltipStyle = computed(() => {
+  const r = tooltipRect.value
+  if (!r.left) return { display: 'none' }
+  return {
+    left: r.left + 'px',
+    top: r.top + 'px',
+    transform: r.place === 'top' ? 'translate(-50%, -100%)' : 'translate(-50%, 0)'
+  }
+})
+
+/**
+ * 任务条悬停：记录任务对象并计算 tooltip 定位（fixed，避免被 overflow 裁剪）
+ * @param {MouseEvent} e mouseenter 事件
+ * @param {Object} task 任务对象
+ */
+function onMouseEnter(e, task) {
+  hoverTask.value = task
+  const rect = e.currentTarget.getBoundingClientRect()
+  // 上方空间 > 200px 时 tooltip 放上方，否则放下方
+  const place = rect.top > 200 ? 'top' : 'bottom'
+  tooltipRect.value = {
+    left: rect.left + rect.width / 2,
+    top: place === 'top' ? rect.top - 8 : rect.bottom + 8,
+    place
+  }
+}
+
+/** 任务条离开：清除悬停态 */
+function onMouseLeave() {
+  hoverTask.value = null
 }
 
 /**
@@ -696,5 +886,164 @@ watch(() => props.tasks?.length, () => {
 /* 关键节点边框（使用 box-shadow inset 避免影响布局尺寸） */
 .task-bar.bar-key {
   box-shadow: 0 0 0 2px #f56c6c inset;
+}
+
+/* ===== 任务依赖连线（finish-to-start） ===== */
+.gantt-deps {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: visible;
+}
+.gantt-dep-line {
+  fill: none;
+  stroke: #909399;
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+  opacity: 0.55;
+  transition: opacity 0.2s, stroke 0.2s, stroke-width 0.2s;
+}
+/* 悬停任务条时，与其相关的连线高亮（通过 gantt-body 的 hover 联动，此处保持常驻弱化） */
+.gantt-dep-line:hover {
+  opacity: 1;
+  stroke: #1890ff;
+  stroke-width: 2;
+}
+
+/* ===== 进行中任务进度脉冲（暗示「正在进行」） ===== */
+.bar-pulse .task-bar-progress {
+  animation: barGlowPulse 1.8s ease-in-out infinite;
+}
+@keyframes barGlowPulse {
+  0%, 100% { box-shadow: 0 0 4px rgba(255, 255, 255, 0.3); }
+  50% { box-shadow: 0 0 12px rgba(255, 255, 255, 0.75); }
+}
+
+/* ===== 关键节点外光环（未完成时持续微扩散，提示关注） ===== */
+.bar-key-ring {
+  position: relative;
+}
+.bar-key-ring::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 5px;
+  border: 1.5px solid rgba(245, 108, 108, 0.55);
+  animation: keyRingPulse 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes keyRingPulse {
+  0%, 100% { opacity: 0.35; transform: scale(1); }
+  50% { opacity: 0.85; transform: scale(1.03); }
+}
+
+/* ===== 任务详情 tooltip 卡片（Teleport to body，fixed 定位） ===== */
+.gantt-tooltip {
+  position: fixed;
+  z-index: 3200;
+  min-width: 220px;
+  max-width: 280px;
+  padding: 12px 14px;
+  background: var(--bg-card, #fff);
+  border-radius: 8px;
+  border: 1px solid #ebeef5;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  font-size: 12px;
+  color: #303133;
+  pointer-events: none;
+}
+.gt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.gt-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 180px;
+}
+.gt-status {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  font-weight: 500;
+}
+.gt-status--done { background: #f6ffed; color: #389e0d; }
+.gt-status--doing { background: #e6f7ff; color: #1890ff; }
+.gt-status--pending { background: #f5f5f5; color: #909399; }
+.gt-status--milestone { background: #fffbe6; color: #d48806; }
+.gt-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  line-height: 1.6;
+}
+.gt-label {
+  color: #909399;
+  flex-shrink: 0;
+}
+.gt-value {
+  color: #303133;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gt-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.gt-progress-bar {
+  flex: 1;
+  height: 6px;
+  background: #f0f0f0;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.gt-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #1890ff, #40a9ff);
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+.gt-progress-text {
+  font-size: 11px;
+  color: #606266;
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+/* tooltip 过渡（仅 opacity，避免与定位 transform 冲突） */
+.gantt-tip-enter-active,
+.gantt-tip-leave-active {
+  transition: opacity 0.18s ease;
+}
+.gantt-tip-enter-from,
+.gantt-tip-leave-to {
+  opacity: 0;
+}
+
+/* ===== 减弱动效降级：禁用脉冲与光环持续动画 ===== */
+@media (prefers-reduced-motion: reduce) {
+  .bar-pulse .task-bar-progress,
+  .bar-key-ring::after {
+    animation: none !important;
+  }
+  .gantt-tip-enter-active,
+  .gantt-tip-leave-active {
+    transition-duration: 0.01ms !important;
+  }
 }
 </style>

@@ -33,6 +33,14 @@
     >
       <el-empty :description="error">
         <BaseButton
+          v-if="needRelogin"
+          variant="primary"
+          @click="handleRelogin"
+        >
+          重新登录
+        </BaseButton>
+        <BaseButton
+          v-else
           variant="primary"
           @click="handleOpen"
         >
@@ -64,10 +72,12 @@ const props = defineProps({
   /** 编辑模式：edit 或 view */
   mode: { type: String, default: 'edit' }
 })
-// 模板内联使用 $emit，无需接收 defineEmits 返回值（避免 no-unused-vars）
-defineEmits(['update:visible'])
+// 脚本中 handleRelogin 需要调用 emit，因此接收 defineEmits 返回值（模板内仍可用 $emit）
+const emit = defineEmits(['update:visible'])
 const loading = ref(false)
 const error = ref('')
+// 是否需要重新登录（token 过期时为 true，显示"重新登录"按钮而非"重试"）
+const needRelogin = ref(false)
 let editor = null
 
 /** 动态加载 OnlyOffice DocsAPI 脚本（已加载则跳过）。
@@ -102,6 +112,7 @@ async function handleOpen() {
   if (!props.docId) return
   loading.value = true
   error.value = ''
+  needRelogin.value = false
   try {
     // request 拦截器返回完整响应包 {code,message,data}，编辑器配置在 data 字段
     const resp = await documentApi.editConfig(props.docId, props.mode)
@@ -123,10 +134,30 @@ async function handleOpen() {
       }
     })
   } catch (e) {
-    error.value = e.message || '编辑器加载失败'
+    const msg = e.message || '编辑器加载失败'
+    // 识别 token 过期/认证失效相关错误（editConfig 加了 skipAuthRedirect，
+    // token 过期时不再跳登录页，而是在此提示用户重新登录）
+    if (/登录|认证|Token|token|过期|UNAUTHORIZED|expired/i.test(msg)) {
+      error.value = '登录已过期，请重新登录后再编辑'
+      needRelogin.value = true
+    } else {
+      error.value = msg
+      needRelogin.value = false
+    }
   } finally {
     loading.value = false
   }
+}
+
+/** 重新登录：关闭编辑器对话框并跳转登录页 */
+function handleRelogin() {
+  emit('update:visible', false)
+  // 动态 import router 避免循环依赖（与 request.js redirectToLogin 一致）
+  import('@/router')
+    .then((m) => m.default.push('/login'))
+    .catch(() => {
+      window.location.href = '/login'
+    })
 }
 
 /** 对话框关闭：销毁编辑器实例释放资源 */
@@ -136,6 +167,7 @@ function handleClosed() {
     editor = null
   }
   error.value = ''
+  needRelogin.value = false
 }
 
 onBeforeUnmount(() => {

@@ -25,8 +25,9 @@ public class OnlyOfficeConfig {
     /** 是否启用 OnlyOffice 在线编辑 */
     private boolean enabled = false;
 
-    /** 前端浏览器访问 OnlyOffice DS 的地址（不带末尾斜杠） */
-    private String serverUrl = "http://localhost:8082";
+    /** 前端浏览器访问 OnlyOffice DS 的地址（不带末尾斜杠）。
+     *  生产默认 /onlyoffice（走 nginx 同源反代，避免 CSP/混合内容拦截） */
+    private String serverUrl = "/onlyoffice";
 
     /** JWT 签名密钥，须与 OnlyOffice DS 的 JWT_SECRET 一致 */
     private String jwtSecret = "";

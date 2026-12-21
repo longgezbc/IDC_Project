@@ -37,6 +37,15 @@ export default defineConfig(({ mode }) => {
           target: 'http://localhost:8080',
           changeOrigin: true,
           ws: true
+        },
+        // OnlyOffice Document Server 反向代理（开发环境）
+        // 生产环境由 nginx 的 location ^~ /onlyoffice/ 反代（见 nginx.conf）
+        // serverUrl 配置为 /onlyoffice 时，前端加载 /onlyoffice/web-apps/.../api.js
+        // 经此代理转发到本地 DS（默认 8082 端口），去掉 /onlyoffice 前缀
+        '/onlyoffice': {
+          target: 'http://localhost:8082',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/onlyoffice/, '')
         }
       }
     },
