@@ -12,6 +12,7 @@ import com.example.hbsz_idc_system_end.mapper.BizProjectAssignmentMapper;
 import com.example.hbsz_idc_system_end.mapper.BizProjectMapper;
 import com.example.hbsz_idc_system_end.mapper.BizProjectTeamMapper;
 import com.example.hbsz_idc_system_end.mapper.BizProjectTransferLogMapper;
+import com.example.hbsz_idc_system_end.entity.BizProjectTransferLog;
 import com.example.hbsz_idc_system_end.mapper.SysUserMapper;
 import com.example.hbsz_idc_system_end.service.IPermissionService;
 import com.example.hbsz_idc_system_end.service.IProjectAuthService;
@@ -153,7 +154,7 @@ class ProjectTeamServiceImplDelegationTest {
         verify(projectAuthService).createDirectAssignment(PROJECT_ID, MEMBER_ID, PM_ID,
                 "read_write", "项目组加入自动授权");
         // 业务审计由本服务记录（team_add）
-        verify(transferLogMapper).insert(any());
+        verify(transferLogMapper).insert(any(BizProjectTransferLog.class));
         assertEquals(TEAM_ID, result.getId());
     }
 
@@ -172,7 +173,7 @@ class ProjectTeamServiceImplDelegationTest {
         verify(projectAuthService).softDeleteActiveAssignments(PROJECT_ID, MEMBER_ID, "项目组移除：长期未参与");
         // 团队记录软删 + 业务审计（team_remove）由本服务完成
         verify(teamMapper).update(any(), any());
-        verify(transferLogMapper).insert(any());
+        verify(transferLogMapper).insert(any(BizProjectTransferLog.class));
     }
 
     @Test
@@ -204,7 +205,7 @@ class ProjectTeamServiceImplDelegationTest {
         // 新组长入组 + 项目负责人更新 + 业务审计（transfer_leader）
         verify(teamMapper).insert(any(BizProjectTeam.class));
         verify(projectMapper).update(any(), any());
-        verify(transferLogMapper).insert(any());
+        verify(transferLogMapper).insert(any(BizProjectTransferLog.class));
     }
 
     @Test

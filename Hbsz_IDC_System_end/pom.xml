@@ -12,9 +12,11 @@
         <java.version>17</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-        <spring-boot.version>3.0.13</spring-boot.version>
-        <mybatis-plus.version>3.5.3.1</mybatis-plus.version>
-        <knife4j.version>4.1.0</knife4j.version>
+        <!-- Spring Boot 3.5.x：3.0.x 分支已停止维护（最后版本 3.0.13，2023-11），不再有安全补丁 -->
+        <spring-boot.version>3.5.16</spring-boot.version>
+        <!-- 3.5.9 起分页插件拆分到 mybatis-plus-jsqlparser 模块，升级到 3.5.9+ 需额外引入该模块 -->
+        <mybatis-plus.version>3.5.8</mybatis-plus.version>
+        <knife4j.version>4.5.0</knife4j.version>
         <jjwt.version>0.11.5</jjwt.version>
         <hutool.version>5.8.27</hutool.version>
         <tinypinyin.version>2.0.3</tinypinyin.version>
@@ -77,6 +79,14 @@
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-boot-starter</artifactId>
             <version>${mybatis-plus.version}</version>
+        </dependency>
+        <!-- 显式覆盖 mybatis-plus 传递的 mybatis-spring 3.0.3：Spring Framework 6.2（Boot 3.4+）下
+             3.0.3 会在启动时抛 "Invalid value type for attribute 'factoryBeanObjectType': java.lang.String"
+             导致 Mapper BeanDefinition 注册失败，3.0.4+ 已修复 -->
+        <dependency>
+            <groupId>org.mybatis</groupId>
+            <artifactId>mybatis-spring</artifactId>
+            <version>3.0.6</version>
         </dependency>
 
         <!-- Druid 数据库连接池 -->

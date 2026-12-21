@@ -14,6 +14,7 @@ import com.example.hbsz_idc_system_end.mapper.BizProjectAssignmentMapper;
 import com.example.hbsz_idc_system_end.mapper.BizProjectAuthRequestMapper;
 import com.example.hbsz_idc_system_end.mapper.BizProjectMapper;
 import com.example.hbsz_idc_system_end.mapper.BizProjectTransferLogMapper;
+import com.example.hbsz_idc_system_end.entity.BizProjectTransferLog;
 import com.example.hbsz_idc_system_end.mapper.SysUserMapper;
 import com.example.hbsz_idc_system_end.service.IPermissionService;
 import com.example.hbsz_idc_system_end.service.ProjectTransferLogHelper;
@@ -160,7 +161,7 @@ class ProjectAuthServiceImplApproveTest {
         assertEquals("read_only", captor.getValue().getPermissionScope());
         assertEquals(1, captor.getValue().getIsActive());
         // 审计日志（approve 条目）写入
-        verify(transferLogMapper).insert(any());
+        verify(transferLogMapper).insert(any(BizProjectTransferLog.class));
         assertEquals(REQUEST_ID, result.getId());
     }
 
@@ -174,7 +175,7 @@ class ProjectAuthServiceImplApproveTest {
                 () -> service.approveAuthRequest(REQUEST_ID, approveDTO(true)));
 
         verify(assignmentMapper, never()).insert(any(BizProjectAssignment.class));
-        verify(transferLogMapper, never()).insert(any());
+        verify(transferLogMapper, never()).insert(any(BizProjectTransferLog.class));
     }
 
     @Test
@@ -212,7 +213,7 @@ class ProjectAuthServiceImplApproveTest {
         assertThrows(BusinessException.class,
                 () -> service.approveAuthRequest(REQUEST_ID, approveDTO(false)));
 
-        verify(transferLogMapper, never()).insert(any());
+        verify(transferLogMapper, never()).insert(any(BizProjectTransferLog.class));
     }
 
     @Test
@@ -223,7 +224,7 @@ class ProjectAuthServiceImplApproveTest {
         AuthRequestVO result = service.approveAuthRequest(REQUEST_ID, approveDTO(false));
 
         verify(assignmentMapper, never()).insert(any(BizProjectAssignment.class));
-        verify(transferLogMapper).insert(any());
+        verify(transferLogMapper).insert(any(BizProjectTransferLog.class));
         assertEquals(REQUEST_ID, result.getId());
     }
 }

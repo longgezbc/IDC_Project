@@ -12,6 +12,7 @@ import com.example.hbsz_idc_system_end.mapper.BizProjectAssignmentMapper;
 import com.example.hbsz_idc_system_end.mapper.BizProjectAuthRequestMapper;
 import com.example.hbsz_idc_system_end.mapper.BizProjectMapper;
 import com.example.hbsz_idc_system_end.mapper.BizProjectTransferLogMapper;
+import com.example.hbsz_idc_system_end.entity.BizProjectTransferLog;
 import com.example.hbsz_idc_system_end.mapper.SysUserMapper;
 import com.example.hbsz_idc_system_end.service.IPermissionService;
 import com.example.hbsz_idc_system_end.service.ProjectTransferLogHelper;
@@ -123,7 +124,7 @@ class ProjectAuthServiceImplRevokeTest {
 
         assertDoesNotThrow(() -> service.revokeByProjectAndEngineer(PROJECT_ID, ENGINEER_ID, "人员调整"));
 
-        verify(transferLogMapper).insert(any());
+        verify(transferLogMapper).insert(any(BizProjectTransferLog.class));
     }
 
     @Test
@@ -134,7 +135,7 @@ class ProjectAuthServiceImplRevokeTest {
         assertThrows(BusinessException.class,
                 () -> service.revokeByProjectAndEngineer(PROJECT_ID, ENGINEER_ID, "人员调整"));
 
-        verify(transferLogMapper, never()).insert(any());
+        verify(transferLogMapper, never()).insert(any(BizProjectTransferLog.class));
     }
 
     @Test
@@ -146,7 +147,7 @@ class ProjectAuthServiceImplRevokeTest {
                 () -> service.revokeByProjectAndEngineer(PROJECT_ID, ENGINEER_ID, "人员调整"));
 
         verify(assignmentMapper, never()).update(any(), any(LambdaUpdateWrapper.class));
-        verify(transferLogMapper, never()).insert(any());
+        verify(transferLogMapper, never()).insert(any(BizProjectTransferLog.class));
     }
 
     @Test
@@ -161,7 +162,7 @@ class ProjectAuthServiceImplRevokeTest {
 
         assertDoesNotThrow(() -> service.revokeByProjectAndEngineer(PROJECT_ID, ENGINEER_ID, null));
 
-        verify(transferLogMapper).insert(any());
+        verify(transferLogMapper).insert(any(BizProjectTransferLog.class));
     }
 
     @Test

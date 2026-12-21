@@ -9,6 +9,7 @@ import com.example.hbsz_idc_system_end.entity.SysUser;
 import com.example.hbsz_idc_system_end.mapper.BizProjectAssignmentMapper;
 import com.example.hbsz_idc_system_end.mapper.BizProjectMapper;
 import com.example.hbsz_idc_system_end.mapper.BizProjectTransferLogMapper;
+import com.example.hbsz_idc_system_end.entity.BizProjectTransferLog;
 import com.example.hbsz_idc_system_end.mapper.BizTaskMapper;
 import com.example.hbsz_idc_system_end.mapper.SysUserMapper;
 import com.example.hbsz_idc_system_end.service.INotificationService;
@@ -148,7 +149,7 @@ class ProjectAuthorizationServiceImplAssignEngineerTest {
         verify(projectAuthService).grantDirectAuthorization(PROJECT_ID, ENGINEER_ID, "现场施工需要");
         // 关键语义：绝不绕过单点直写 assignment / 写 assign 审计
         verify(assignmentMapper, never()).insert(any(BizProjectAssignment.class));
-        verify(transferLogMapper, never()).insert(any());
+        verify(transferLogMapper, never()).insert(any(BizProjectTransferLog.class));
         assertEquals(ENGINEER_ID, result.getEngineerId());
     }
 

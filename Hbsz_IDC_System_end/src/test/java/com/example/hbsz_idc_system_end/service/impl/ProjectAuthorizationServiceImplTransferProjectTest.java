@@ -9,6 +9,7 @@ import com.example.hbsz_idc_system_end.entity.SysUser;
 import com.example.hbsz_idc_system_end.mapper.BizProjectAssignmentMapper;
 import com.example.hbsz_idc_system_end.mapper.BizProjectMapper;
 import com.example.hbsz_idc_system_end.mapper.BizProjectTransferLogMapper;
+import com.example.hbsz_idc_system_end.entity.BizProjectTransferLog;
 import com.example.hbsz_idc_system_end.mapper.BizTaskMapper;
 import com.example.hbsz_idc_system_end.mapper.SysUserMapper;
 import com.example.hbsz_idc_system_end.service.INotificationService;
@@ -182,7 +183,7 @@ class ProjectAuthorizationServiceImplTransferProjectTest {
         verify(assignmentMapper, never()).insert(any(BizProjectAssignment.class));
         verify(assignmentMapper, never()).deactivateAllByProject(anyLong(), any());
         // 转移审计 + 静默通知照常
-        verify(transferLogMapper).insert(any());
+        verify(transferLogMapper).insert(any(BizProjectTransferLog.class));
         verify(notificationService).sendNotification(any());
         assertEquals(TO_ENGINEER_ID, result.getEngineerId());
     }
