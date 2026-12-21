@@ -122,6 +122,14 @@
             <artifactId>knife4j-openapi3-jakarta-spring-boot-starter</artifactId>
             <version>${knife4j.version}</version>
         </dependency>
+        <!-- 显式覆盖 knife4j 4.5.0 传递的 springdoc 2.3.0：2.3.0 调用的 ControllerAdviceBean 构造方法
+             在 Spring Framework 6.2（Boot 3.4+）中签名已变，访问 /v3/api-docs 会抛
+             NoSuchMethodError（500）。springdoc 2.8.x 起兼容 Boot 3.4/3.5。 -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>2.8.17</version>
+        </dependency>
 
         <!-- JWT (JSON Web Token) -->
         <dependency>
