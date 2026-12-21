@@ -18,8 +18,11 @@ WORKDIR /app
 # 复制本地构建好的 JAR 包（需在服务器上准备好）
 COPY target/Hbsz_IDC_System_end.jar app.jar
 
-# 创建文件上传与日志目录
-RUN mkdir -p /app/uploads /app/logs
+# 创建文件上传、日志与导出目录
+# /app/exports 必须在镜像内预先创建并归属 appuser：compose 以命名卷挂载该路径时，
+# Docker 仅在卷为空且镜像内已存在同名目录的情况下才继承其属主；否则会以 root 创建，
+# 导致 appuser 无法写入（表现为"无法创建导出目录 /app/./exports/..."）。
+RUN mkdir -p /app/uploads /app/logs /app/exports
 
 # ============================================================================
 # P1-4.6 安全加固：以非 root 用户运行 JVM

@@ -2,13 +2,14 @@
 # 数据中心综合布线项目管理系统 - Docker Compose 编排文件
 # 适用：2核2G 轻量云服务器（本地构建产物上传部署）
 # ============================================================================
-# 内存分配（总计约 780MB，为系统预留约 1.2GB）：
-#   MySQL  : 400MB (buffer_pool=128M)
+# 内存分配（WSL/≥4G 宿主机，总计约 1.15GB，另加 OnlyOffice 约 0.6GB）：
+#   MySQL  : 512MB (buffer_pool=128M)
 #   Redis  :  80MB (maxmemory=48mb)
-#   后端   : 288MB (JVM堆 96-160m + 元空间/线程栈/堆外)
+#   后端   : 512MB (JVM堆 96-256m + 元空间/线程栈/堆外)
 #   前端   :  32MB
-# 说明：2G 服务器内存紧张，后端 JVM 启动峰值易触发 OOM Killer，
-#       降低堆上限并使用 SerialGC（小堆场景更省内存），预留启动余量。
+# 说明：此前后端 288M / MySQL 400M 的限额在空闲状态即达 96%+，接近 cgroup 上限时
+#       内核会频繁回收，峰值极易触发 OOM Killer。若迁移到 2G 云服务器，请将
+#       MySQL 回调至 400M、后端回调至 384M，并把 JAVA_OPTS 的 -Xmx 调回 160m。
 # ============================================================================
 # 使用方式：
 #   首次启动：docker compose --env-file .env.docker up -d --build
@@ -64,10 +65,10 @@ services:
     deploy:
       resources:
         limits:
-          memory: 400M
+          memory: 512M
           cpus: '1.0'
         reservations:
-          memory: 256M
+          memory: 384M
     command: >
       --character-set-server=utf8mb4
       --collation-server=utf8mb4_0900_ai_ci
@@ -185,6 +186,8 @@ services:
   #   - cap_drop: ALL 移除所有 Linux capabilities，JVM 不需要任何特权能力
   #   - read_only: true 文件系统只读，写入仅限 /app/uploads 和 /app/logs 命名卷
   #   - tmpfs 挂载 /tmp 用于 JVM 临时文件（如压缩解压、字节码缓存）
+  #   - /app/exports 不使用 tmpfs：tmpfs 占用计入容器内存 cgroup，导出文件会把后端推向
+  #     OOM，且容器重建后导出文件丢失、下载链接失效。改用命名卷 exports-data 持久化。
   #   - 容器内以非 root 用户 appuser 运行（见 Dockerfile）
   backend:
     build:
@@ -202,7 +205,6 @@ services:
       - /var/cache/fontconfig:size=16M
       - /app/.cache/fontconfig:size=16M
       - /app/.fontconfig:size=16M
-      - /app/exports:size=128M
     depends_on:
       mysql:
         condition: service_healthy
@@ -230,6 +232,8 @@ services:
       # 配置后限流/审计/登录IP才会采信 X-Forwarded-For 取真实客户端 IP；为空则一律按代理 IP 计数。
       TRUSTED_PROXIES: "${TRUSTED_PROXIES:-}"
       HBSZ_FILE_UPLOAD_DIR: /app/uploads
+      # 导出文件目录（日报/工作量导出），与下方 exports-data 卷挂载点一致
+      HBSZ_EXPORT_PATH: /app/exports
       TZ: Asia/Shanghai
       # OnlyOffice 在线编辑（可选，未配置时默认关闭，不影响既有功能）
       ONLYOFFICE_ENABLED: "${ONLYOFFICE_ENABLED:-false}"
@@ -238,7 +242,7 @@ services:
       ONLYOFFICE_SERVER_URL: "${ONLYOFFICE_SERVER_URL:-/onlyoffice}"
       ONLYOFFICE_JWT_SECRET: "${ONLYOFFICE_JWT_SECRET:-}"
       ONLYOFFICE_BACKEND_URL: "${ONLYOFFICE_BACKEND_URL:-http://backend:8080}"
-      JAVA_OPTS: "-Xms96m -Xmx160m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:ThreadStackSize=512k -XX:+UseSerialGC -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump.hprof"
+      JAVA_OPTS: "-Xms96m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:ThreadStackSize=512k -XX:+UseSerialGC -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump.hprof"
     ports:
       # 仅绑定本机回环：公网无法直连 8080，App/Web 统一走 nginx 80 端口反代
       # （服务器本机调试仍可用 127.0.0.1:8080；nginx 反代走容器网络 backend:8080 不受影响）
@@ -246,6 +250,7 @@ services:
     volumes:
       - uploads-data:/app/uploads
       - logs-data:/app/logs
+      - exports-data:/app/exports
     networks:
       - hbsz-network
     healthcheck:
@@ -257,9 +262,9 @@ services:
     deploy:
       resources:
         limits:
-          memory: 288M
+          memory: 512M
         reservations:
-          memory: 192M
+          memory: 256M
 
   # ==========================================================================
   # 4. 前端 Web 服务（使用本地构建的 dist 目录）
@@ -326,3 +331,5 @@ volumes:
     name: hbsz-uploads-data
   logs-data:
     name: hbsz-logs-data
+  exports-data:
+    name: hbsz-exports-data
